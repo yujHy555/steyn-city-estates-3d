@@ -20,11 +20,14 @@ html,
 body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: #101419;
   color: var(--text-main);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
 #renderCanvas {
@@ -34,6 +37,7 @@ body {
   height: 100%;
   display: block;
   outline: none;
+  touch-action: none;
 }
 
 .glass {
@@ -856,4 +860,276 @@ body {
   background: rgba(10, 15, 22, 0.85);
   border: 1px solid rgba(201, 169, 110, 0.25);
   display: block;
+}
+
+/* MOBILE PORTRAIT ROTATE OVERLAY */
+.rotate-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: radial-gradient(circle at 50% 35%, rgba(28, 36, 46, 0.96), rgba(10, 13, 17, 0.99));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+
+.rotate-card {
+  max-width: 340px;
+  padding: 28px 24px;
+  border-radius: 18px;
+  border-color: rgba(201, 169, 110, 0.35);
+}
+
+.rotate-crest {
+  margin: 0 auto 14px;
+  width: 44px;
+  height: 44px;
+  font-size: 18px;
+}
+
+.rotate-phone-anim {
+  margin: 8px auto 14px;
+  width: 64px;
+  height: 64px;
+  animation: rotatePhoneHint 2.4s ease-in-out infinite;
+}
+
+@keyframes rotatePhoneHint {
+  0%, 20% {
+    transform: rotate(0deg);
+  }
+  55%, 80% {
+    transform: rotate(-90deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.rotate-card h2 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  letter-spacing: 0.04em;
+  margin-bottom: 10px;
+}
+
+.rotate-card p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.rotate-card strong {
+  color: var(--text-main);
+}
+
+/* Show Rotate Overlay automatically on mobile portrait screens */
+@media (max-width: 900px) and (orientation: portrait) {
+  .rotate-overlay {
+    display: flex;
+  }
+}
+
+/* COMPACT MOBILE/TABLET DRAWER TOGGLE BAR (hidden on large desktops) */
+.mobile-hud-bar {
+  display: none;
+  position: fixed;
+  top: 52px;
+  left: max(10px, env(safe-area-inset-left));
+  z-index: 35;
+  padding: 3px;
+  border-radius: 999px;
+  gap: 4px;
+}
+
+.mob-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mob-btn.active {
+  background: rgba(201, 169, 110, 0.24);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
+/* ADAPTIVE LAPTOP / MEDIUM DESKTOP (<= 1320px) */
+@media (max-width: 1320px) {
+  .top-bar {
+    padding: 0 12px;
+    gap: 10px;
+  }
+  .brand-primary {
+    font-size: 15px;
+  }
+  .brand-sub {
+    font-size: 13px;
+  }
+  .search-wrap {
+    width: min(340px, 34vw);
+  }
+  .top-pill {
+    padding: 5px 9px;
+    font-size: 9.5px;
+  }
+  .panel-left,
+  .panel-right {
+    width: 256px;
+    padding: 13px;
+    top: 76px;
+    max-height: calc(100dvh - 205px);
+    overflow-y: auto;
+  }
+  .bottom-dock {
+    width: min(820px, calc(100vw - 28px));
+    padding: 10px 12px;
+    bottom: 12px;
+  }
+}
+
+/* ADAPTIVE TABLET & MOBILE LANDSCAPE (<= 1024px or short height <= 660px) */
+@media (max-width: 1024px), (max-height: 660px) {
+  .top-bar {
+    height: 46px;
+    padding: 0 max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+  }
+  .brand-crest {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+  }
+  .brand-text {
+    display: none;
+  }
+  .search-wrap {
+    width: min(300px, 44vw);
+  }
+  #addressSearchInput {
+    font-size: 11.5px;
+  }
+  .top-pills {
+    gap: 4px;
+  }
+  .top-pill {
+    padding: 4px 8px;
+    font-size: 9px;
+  }
+  #pillSunStudy {
+    display: none;
+  }
+
+  .layer-tabs {
+    top: 52px;
+    left: auto;
+    right: max(10px, env(safe-area-inset-right));
+    transform: none;
+    padding: 3px;
+  }
+  .layer-tab {
+    padding: 4px 9px;
+    font-size: 10px;
+  }
+
+  .interior-breadcrumb {
+    top: 52px;
+    font-size: 9.5px;
+    padding: 4px 10px;
+    max-width: calc(100vw - 24px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .status-banner {
+    display: none;
+  }
+
+  .mobile-hud-bar {
+    display: flex;
+  }
+
+  .panel-left,
+  .panel-right {
+    top: 88px;
+    width: 242px;
+    padding: 11px;
+    border-radius: 12px;
+    max-height: calc(100dvh - 190px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .panel-left {
+    left: max(10px, env(safe-area-inset-left));
+  }
+  .panel-right {
+    right: max(10px, env(safe-area-inset-right));
+  }
+  .panel-left.mob-collapsed,
+  .panel-right.mob-collapsed,
+  .bottom-dock.mob-collapsed {
+    display: none !important;
+  }
+
+  .plot-header h2 {
+    font-size: 13px;
+  }
+  .plot-price {
+    font-size: 16px;
+    margin-top: 4px;
+  }
+  .divider {
+    margin: 8px 0;
+  }
+
+  .bottom-dock,
+  .interior-dock {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    width: calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    padding: 8px 10px;
+    border-radius: 12px;
+  }
+  .dock-header {
+    margin-bottom: 5px;
+  }
+  .dock-cards,
+  .room-cards {
+    display: flex;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  .model-card {
+    flex: 0 0 148px;
+    scroll-snap-align: start;
+  }
+  .card-thumb {
+    height: 36px;
+  }
+  .card-info {
+    padding: 5px 6px;
+  }
+  .card-name {
+    font-size: 10.5px;
+  }
+  .card-sub {
+    font-size: 9px;
+  }
+
+  .mini-floorplan {
+    display: none !important;
+  }
 }

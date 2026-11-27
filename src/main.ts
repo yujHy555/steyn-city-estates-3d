@@ -71,6 +71,45 @@ class SteynCityApp {
     window.addEventListener('resize', () => {
       this.engine.resize();
     });
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => this.engine.resize(), 180);
+    });
+
+    this.bindMobileDrawerToggles();
+  }
+
+  private bindMobileDrawerToggles(): void {
+    const leftMaster = document.getElementById('panelLeftMasterplan');
+    const leftInt = document.getElementById('panelLeftInterior');
+    const rightPanel = document.querySelector<HTMLElement>('.panel-right');
+    const dockMaster = document.getElementById('bottomDockMasterplan');
+    const dockInt = document.getElementById('bottomDockInterior');
+
+    const btnLeft = document.getElementById('btnToggleLeftPanel');
+    const btnRight = document.getElementById('btnToggleRightPanel');
+    const btnDock = document.getElementById('btnToggleBottomDock');
+
+    // On compact landscape phones/tablets, start with Right Tools collapsed so the 3D scene breathes
+    const isCompact = window.innerWidth <= 1024 || window.innerHeight <= 660;
+    if (isCompact && rightPanel) {
+      rightPanel.classList.add('mob-collapsed');
+      btnRight?.classList.remove('active');
+    }
+
+    btnLeft?.addEventListener('click', () => {
+      const collapsed = leftMaster?.classList.toggle('mob-collapsed');
+      leftInt?.classList.toggle('mob-collapsed', Boolean(collapsed));
+      btnLeft.classList.toggle('active', !collapsed);
+    });
+    btnRight?.addEventListener('click', () => {
+      const collapsed = rightPanel?.classList.toggle('mob-collapsed');
+      btnRight.classList.toggle('active', !collapsed);
+    });
+    btnDock?.addEventListener('click', () => {
+      const collapsed = dockMaster?.classList.toggle('mob-collapsed');
+      dockInt?.classList.toggle('mob-collapsed', Boolean(collapsed));
+      btnDock.classList.toggle('active', !collapsed);
+    });
   }
 
   private setStatus(msg: string): void {

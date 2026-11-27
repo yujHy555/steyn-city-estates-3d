@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Steyn City | Estates — 3D Interactive Masterplan & Blueprint Builder</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,6 +12,34 @@
     />
   </head>
   <body>
+    <!-- MOBILE PORTRAIT ROTATE OVERLAY -->
+    <div id="rotateDeviceOverlay" class="rotate-overlay" role="dialog" aria-live="polite">
+      <div class="rotate-card glass">
+        <div class="brand-crest rotate-crest" aria-hidden="true">SC</div>
+        <div class="rotate-phone-anim" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="64" height="64" fill="none">
+            <rect x="20" y="10" width="24" height="44" rx="4" stroke="#e0c389" stroke-width="2.5" />
+            <circle cx="32" cy="48" r="2" fill="#e0c389" />
+            <path d="M50 22 A18 18 0 0 1 44 46" stroke="#2997ff" stroke-width="2.2" stroke-linecap="round" />
+            <polyline points="42,40 44,47 51,44" stroke="#2997ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <h2>Please Rotate Your Phone</h2>
+        <p>
+          <strong>Steyn City | Estates</strong> 3D Interactive Masterplan is crafted for
+          <strong>widescreen landscape</strong> viewing. Turn your device sideways to explore the
+          4 km × 4 km 3D estate.
+        </p>
+      </div>
+    </div>
+
+    <!-- COMPACT MOBILE / TABLET DRAWER TOGGLES (shown on small viewports) -->
+    <div id="mobileHudBar" class="mobile-hud-bar glass">
+      <button id="btnToggleLeftPanel" class="mob-btn active">Plot &amp; Build</button>
+      <button id="btnToggleRightPanel" class="mob-btn">3D Tools</button>
+      <button id="btnToggleBottomDock" class="mob-btn active">Models</button>
+    </div>
+
     <canvas id="renderCanvas"></canvas>
 
     <!-- TOP LUXURY HEADER -->
