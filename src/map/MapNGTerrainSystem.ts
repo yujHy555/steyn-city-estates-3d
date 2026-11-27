@@ -5,6 +5,8 @@ import {
   PBRMaterial,
   Texture,
   Color3,
+  VertexBuffer,
+  VertexData,
 } from '@babylonjs/core';
 import { GeoProjection, MAPNG_BOUNDS, STEYN_CITY_ORIGIN } from '../geo/GeoProjection';
 import { MapLayerMode } from './SatelliteTileSystem';
@@ -25,6 +27,7 @@ export interface MapNGMetadata {
  * Loads the real MapNG Johannesburg Ward 96 / Steyn City 4096m × 4096m
  * 3D heightmap terrain (113.00m elevation range: 1307.64m - 1420.64m ASL)
  * draped with the 4096×4096 MapNG satellite orthophoto at exact 1:1 metric scale.
+ * Supports real-time civil pad grading so constructed properties align 100% flush with the terrain.
  */
 export class MapNGTerrainSystem {
   private scene: Scene;
@@ -32,6 +35,7 @@ export class MapNGTerrainSystem {
   private terrainMat: PBRMaterial;
   private ready = false;
   private layerMode: MapLayerMode = 'satellite';
+  private basePositions: Float32Array | null = null;
 
   public meta: MapNGMetadata = {
     levelName: 'Johannesburg Ward 96 (Steyn City)',
@@ -90,11 +94,15 @@ export class MapNGTerrainSystem {
           subdivisions: 256,
           minHeight: 0,
           maxHeight: this.meta.heightSpanM,
-          updatable: false,
+          updatable: true,
           onReady: (mesh) => {
             mesh.material = this.terrainMat;
             mesh.receiveShadows = true;
             mesh.isPickable = true;
+            const pos = mesh.getVerticesData(VertexBuffer.PositionKind);
+            if (pos) {
+              this.basePositions = new Float32Array(pos);
+            }
             this.ready = true;
             this.applyLayerStyle();
             onStatus?.(
@@ -126,6 +134,86 @@ export class MapNGTerrainSystem {
   /** Returns true real-world elevation above sea level (meters ASL) at world (x, z). */
   public getAslElevationAt(x: number, z: number): number {
     return this.meta.minElevationM + this.getElevationAt(x, z);
+  }
+
+  /**
+   * Smoothly grades/levels the real 3D terrain vertices beneath a placed property footprint
+   * (with a smooth embankment blend around the perimeter) so the house foundation & lawn pad
+   * align 100% flush with the real terrain surface with zero floating or hill clipping.
+   * Returns the exact graded elevation Y (in local meters).
+   */
+  public gradeTerrainPad(
+    cx: number,
+    cz: number,
+    widthM: number,
+    depthM: number,
+    rotationRad: number,
+    blendMarginM = 14
+  ): number {
+    if (!this.terrainMesh || !this.basePositions || !this.ready) {
+      return this.getElevationAt(cx, cz);
+    }
+
+    const pos = new Float32Array(this.basePositions);
+    const cosR = Math.cos(-rotationRad);
+    const sinR = Math.sin(-rotationRad);
+    const halfW = widthM * 0.5 + 4.5;
+    const halfD = depthM * 0.5 + 5.5;
+
+    // 1. Sample average terrain height across the building footprint from original terrain
+    let sumY = 0;
+    let count = 0;
+    const maxRadiusSq = (Math.max(halfW, halfD) + blendMarginM + 16) ** 2;
+
+    for (let i = 0; i < pos.length; i += 3) {
+      const dx = pos[i] - cx;
+      const dz = pos[i + 2] - cz;
+      if (dx * dx + dz * dz > maxRadiusSq) continue;
+
+      const lx = dx * cosR - dz * sinR;
+      const lz = dx * sinR + dz * cosR;
+      if (Math.abs(lx) <= halfW && Math.abs(lz) <= halfD) {
+        sumY += pos[i + 1];
+        count++;
+      }
+    }
+
+    const padY = count > 0 ? sumY / count : this.getElevationAt(cx, cz);
+
+    // 2. Smoothly grade vertices inside footprint to padY and feather embankment outside
+    for (let i = 0; i < pos.length; i += 3) {
+      const dx = pos[i] - cx;
+      const dz = pos[i + 2] - cz;
+      if (dx * dx + dz * dz > maxRadiusSq) continue;
+
+      const lx = dx * cosR - dz * sinR;
+      const lz = dx * sinR + dz * cosR;
+
+      const ox = Math.max(0, Math.abs(lx) - halfW);
+      const oz = Math.max(0, Math.abs(lz) - halfD);
+      const distOut = Math.hypot(ox, oz);
+
+      if (distOut <= 0) {
+        pos[i + 1] = padY;
+      } else if (distOut < blendMarginM) {
+        const t = distOut / blendMarginM;
+        const smooth = t * t * (3 - 2 * t);
+        pos[i + 1] = padY + (pos[i + 1] - padY) * smooth;
+      }
+    }
+
+    // 3. Push graded positions and recompute smooth normals
+    this.terrainMesh.updateVerticesData(VertexBuffer.PositionKind, pos);
+    const indices = this.terrainMesh.getIndices();
+    if (indices) {
+      const normals: number[] = [];
+      VertexData.ComputeNormals(pos, indices, normals);
+      this.terrainMesh.updateVerticesData(VertexBuffer.NormalKind, normals);
+    }
+    this.terrainMesh.refreshBoundingInfo();
+    this.terrainMesh.updateCoordinateHeights();
+
+    return padY;
   }
 
   public isPointInBounds(lat: number, lon: number): boolean {

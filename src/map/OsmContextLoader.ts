@@ -28,10 +28,13 @@ export class OsmContextLoader {
   private projection: GeoProjection;
   private shadowGen: ShadowGenerator;
   private root: TransformNode;
+  private buildingsRoot: TransformNode;
+  private roadsRoot: TransformNode;
   private buildingMat: PBRMaterial;
   private roofMat: PBRMaterial;
   private roadMat: PBRMaterial;
-  private visible = true;
+  private buildingsVisible = true;
+  private roadsVisible = true;
   private getElevation: (x: number, z: number) => number = () => 0;
 
   public setElevationSampler(fn: (x: number, z: number) => number): void {
@@ -43,6 +46,10 @@ export class OsmContextLoader {
     this.projection = projection;
     this.shadowGen = shadowGen;
     this.root = new TransformNode('osmContextRoot', scene);
+    this.buildingsRoot = new TransformNode('osmBuildingsRoot', scene);
+    this.buildingsRoot.parent = this.root;
+    this.roadsRoot = new TransformNode('osmRoadsRoot', scene);
+    this.roadsRoot.parent = this.root;
 
     this.buildingMat = new PBRMaterial('osmBuildingMat', scene);
     this.buildingMat.albedoColor = new Color3(0.86, 0.84, 0.79);
@@ -61,15 +68,25 @@ export class OsmContextLoader {
   }
 
   public setVisible(v: boolean): void {
-    this.visible = v;
-    this.root.setEnabled(v);
+    this.buildingsVisible = v;
+    this.roadsVisible = v;
+    this.buildingsRoot.setEnabled(v);
+    this.roadsRoot.setEnabled(v);
+  }
+
+  public setBuildingsVisible(v: boolean): void {
+    this.buildingsVisible = v;
+    this.buildingsRoot.setEnabled(v);
+  }
+
+  public setRoadsVisible(v: boolean): void {
+    this.roadsVisible = v;
+    this.roadsRoot.setEnabled(v);
   }
 
   public clear(): void {
-    const children = this.root.getChildMeshes();
-    for (const m of children) {
-      m.dispose();
-    }
+    for (const m of this.buildingsRoot.getChildMeshes()) m.dispose();
+    for (const m of this.roadsRoot.getChildMeshes()) m.dispose();
   }
 
   /**
@@ -165,13 +182,15 @@ export class OsmContextLoader {
         this.spawnArchitecturalContextFallback();
       }
 
-      this.root.setEnabled(this.visible);
+      this.buildingsRoot.setEnabled(this.buildingsVisible);
+      this.roadsRoot.setEnabled(this.roadsVisible);
       onStatus?.(`Real-world context active: ${buildingCount} OSM buildings, ${roadCount} road segments`);
       return { buildings: buildingCount, roads: roadCount };
     } catch (err) {
       console.warn('[OsmContextLoader] Overpass fallback active:', err);
       this.spawnArchitecturalContextFallback();
-      this.root.setEnabled(this.visible);
+      this.buildingsRoot.setEnabled(this.buildingsVisible);
+      this.roadsRoot.setEnabled(this.roadsVisible);
       onStatus?.('Estate context loaded (architectural neighborhood massing)');
       return { buildings: 14, roads: 2 };
     }
@@ -198,7 +217,7 @@ export class OsmContextLoader {
     const groundY = this.getElevation(cx, cz);
     body.position.set(cx, groundY + (heightM - 2.5) * 0.5, cz);
     body.material = this.buildingMat;
-    body.parent = this.root;
+    body.parent = this.buildingsRoot;
     body.receiveShadows = true;
     this.shadowGen.addShadowCaster(body, false);
 
@@ -209,7 +228,7 @@ export class OsmContextLoader {
     );
     roof.position.set(cx, groundY + heightM + 0.22, cz);
     roof.material = this.roofMat;
-    roof.parent = this.root;
+    roof.parent = this.buildingsRoot;
   }
 
   private buildRoadRibbon(pts: Vector3[], widthM: number, name: string): void {
@@ -240,7 +259,7 @@ export class OsmContextLoader {
       this.scene
     );
     ribbon.material = this.roadMat;
-    ribbon.parent = this.root;
+    ribbon.parent = this.roadsRoot;
     ribbon.receiveShadows = true;
   }
 
@@ -267,7 +286,7 @@ export class OsmContextLoader {
       box.position.set(x, groundY + (h - 2.5) * 0.5, z);
       box.rotation.y = (rot * Math.PI) / 180;
       box.material = this.buildingMat;
-      box.parent = this.root;
+      box.parent = this.buildingsRoot;
       box.receiveShadows = true;
       this.shadowGen.addShadowCaster(box, false);
 
@@ -279,7 +298,7 @@ export class OsmContextLoader {
       cap.position.set(x, groundY + h + 0.22, z);
       cap.rotation.y = (rot * Math.PI) / 180;
       cap.material = this.roofMat;
-      cap.parent = this.root;
+      cap.parent = this.buildingsRoot;
     });
   }
 }

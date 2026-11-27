@@ -34,7 +34,7 @@
             placeholder="Explore Open Plots or Type Street Address • Steyn City, Johannesburg"
             autocomplete="off"
           />
-          <button id="searchGoBtn" class="search-go" title="Go to address">Go</button>
+          <button id="searchGoBtn" class="search-go" title="Fly to address">Go</button>
         </div>
         <div id="searchResults" class="search-results hidden"></div>
       </div>
@@ -50,8 +50,14 @@
       </div>
     </header>
 
-    <!-- LAYER TABS BELOW SEARCH -->
-    <div class="layer-tabs glass">
+    <!-- INTERIOR TOUR BREADCRUMB (shown during Interior Virtual Tour) -->
+    <div id="interiorBreadcrumb" class="interior-breadcrumb glass hidden">
+      <span id="interiorBreadcrumbText">PLOT 412 • THE RESERVE › INTERIOR WALKTHROUGH: THE HORIZON ESTATE</span>
+      <button id="btnExitInteriorTop" class="crumb-exit">✕ Exit to Masterplan</button>
+    </div>
+
+    <!-- LAYER TABS BELOW SEARCH (Masterplan mode) -->
+    <div id="layerTabsBar" class="layer-tabs glass">
       <button class="layer-tab active" data-layer="satellite">Satellite</button>
       <button class="layer-tab" data-layer="mesh3d">3D Mesh</button>
       <button class="layer-tab" data-layer="cadastral">Cadastral</button>
@@ -63,8 +69,8 @@
       Initializing Steyn City 1:1 Metric Masterplan...
     </div>
 
-    <!-- LEFT FLOATING PLOT & BLUEPRINT PANEL -->
-    <aside class="panel-left glass">
+    <!-- LEFT FLOATING PANEL (MASTERPLAN MODE) -->
+    <aside id="panelLeftMasterplan" class="panel-left glass">
       <div class="plot-header">
         <h2 id="plotTitle">PLOT 412 • THE RESERVE</h2>
         <p id="plotMeta" class="muted">Vacant Stand | 1,850 m² | Gentle North-Facing Slope</p>
@@ -87,7 +93,7 @@
           <button id="btnRotateBox" class="btn-secondary" title="Rotate 15°">↻ 15°</button>
         </div>
         <p id="blueBoxHint" class="micro-hint hidden">
-          Click any vacant plot on the satellite map to drop your Blue Build Zone.
+          Click any vacant plot on the 3D MapNG terrain to drop your Blue Build Zone.
         </p>
       </div>
 
@@ -126,26 +132,76 @@
       </div>
     </aside>
 
+    <!-- LEFT FLOATING PANEL (INTERIOR GUIDED TOUR MODE — matches reference mockup) -->
+    <aside id="panelLeftInterior" class="panel-left glass hidden">
+      <div class="plot-header">
+        <h2 id="interiorPlotTitle">PLOT 412 • THE RESERVE</h2>
+        <p id="interiorModelSub" class="muted">The Horizon Estate (5 Bed, 5.5 Bath)</p>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section-block">
+        <div class="section-label">3D INTERIOR GUIDED TOUR</div>
+        <div class="tour-progress-head">
+          <span id="tourProgressLabel">Tour Progress: 17% • Step 1 of 6</span>
+        </div>
+        <div class="build-bar-bg">
+          <div id="tourBarFill" class="build-bar-fill" style="width: 17%"></div>
+        </div>
+
+        <ul id="tourStopList" class="tour-stop-list">
+          <li class="tour-stop active" data-stop="0">▸ 1. Entrance Foyer</li>
+          <li class="tour-stop" data-stop="1">2. Great Room &amp; Lounge</li>
+          <li class="tour-stop" data-stop="2">3. Open-Plan Dining &amp; Kitchen</li>
+          <li class="tour-stop" data-stop="3">4. Covered Patio &amp; Pool Terrace</li>
+          <li class="tour-stop" data-stop="4">5. Master Bedroom Suite</li>
+          <li class="tour-stop" data-stop="5">6. Pyjama Lounge &amp; Balcony</li>
+        </ul>
+
+        <div class="tour-controls-row">
+          <button id="btnTourPause" class="btn-gold-sm">⏸ PAUSE TOUR</button>
+          <button id="btnTourPrev" class="btn-secondary-sm">◀ PREV</button>
+          <button id="btnTourNext" class="btn-secondary-sm">NEXT ▶</button>
+        </div>
+
+        <button id="btnExitInterior" class="btn-ghost full">
+          ✕ EXIT INTERIOR TOUR TO MASTERPLAN
+        </button>
+      </div>
+    </aside>
+
     <!-- RIGHT FLOATING 3D VISUALISATION TOOLS PANEL -->
     <aside class="panel-right glass">
       <div class="panel-title-row">
         <span class="section-label">3D VISUALISATION TOOLS</span>
       </div>
 
-      <div class="toggle-row">
-        <span>3D Render Model</span>
-        <label class="switch">
-          <input id="toggle3dModel" type="checkbox" checked />
-          <span class="slider"></span>
-        </label>
-      </div>
-
-      <div class="toggle-row">
-        <span>Real-World OSM Context</span>
-        <label class="switch">
-          <input id="toggleOsmContext" type="checkbox" checked />
-          <span class="slider"></span>
-        </label>
+      <!-- FEATURE VISIBILITY CHECKBOXES -->
+      <div class="section-block">
+        <div class="section-label">INCLUDED MAP &amp; SCENE LAYERS</div>
+        <div class="checkbox-list">
+          <label class="check-item">
+            <input id="chk3dModel" type="checkbox" checked />
+            <span>3D Property Model</span>
+          </label>
+          <label class="check-item">
+            <input id="chkBuildings" type="checkbox" checked />
+            <span>Real-World Buildings</span>
+          </label>
+          <label class="check-item">
+            <input id="chkRoads" type="checkbox" checked />
+            <span>Real-World Roads</span>
+          </label>
+          <label class="check-item">
+            <input id="chkPlots" type="checkbox" checked />
+            <span>Cadastral Plot Boundaries</span>
+          </label>
+          <label class="check-item">
+            <input id="chkBlueBox" type="checkbox" checked />
+            <span>Blue Build Zone Box</span>
+          </label>
+        </div>
       </div>
 
       <div class="divider"></div>
@@ -175,7 +231,7 @@
           <button class="mode-btn" data-cam="golf">View from Golf Course</button>
         </div>
         <p id="walkHint" class="micro-hint">
-          Orbit: Drag • Zoom: Scroll • Pedestrian: WASD + Drag
+          Fast Nav: Scroll to zoom • Right-Drag pan • WASD + Shift to glide across 4 km estate
         </p>
       </div>
 
@@ -191,13 +247,13 @@
       </div>
     </aside>
 
-    <!-- BOTTOM ARCHITECTURAL MODEL DOCK -->
-    <section class="bottom-dock glass">
+    <!-- BOTTOM DOCK: MASTERPLAN ARCHITECTURAL MODELS -->
+    <section id="bottomDockMasterplan" class="bottom-dock glass">
       <div class="dock-header">
         <span class="section-label" id="dockTitle">
           SELECT 3D ARCHITECTURAL MODEL TO PLACE ON PLOT 412
         </span>
-        <span class="muted small">1:1 Metric Scale • Real-Time Staged Construction</span>
+        <span class="muted small">1:1 Metric Scale • Auto-Graded Terrain Surface</span>
       </div>
       <div class="dock-cards">
         <button class="model-card selected" data-blueprint="horizon">
@@ -244,6 +300,46 @@
         </label>
       </div>
     </section>
+
+    <!-- BOTTOM DOCK: INTERIOR ROOM SELECTOR (shown during Interior Virtual Tour) -->
+    <section id="bottomDockInterior" class="bottom-dock interior-dock glass hidden">
+      <div class="dock-header">
+        <span class="section-label">INTERIOR WALKTHROUGH • ROOM SELECTOR</span>
+        <span class="muted small">Click any room to glide camera directly inside</span>
+      </div>
+      <div class="dock-cards room-cards">
+        <button class="model-card room-card selected" data-stop="0">
+          <div class="card-thumb thumb-foyer"><span class="badge-selected">VIEWING</span></div>
+          <div class="card-info"><div class="card-name">1. Entrance Foyer</div></div>
+        </button>
+        <button class="model-card room-card" data-stop="1">
+          <div class="card-thumb thumb-greatroom"></div>
+          <div class="card-info"><div class="card-name">2. Great Room</div></div>
+        </button>
+        <button class="model-card room-card" data-stop="2">
+          <div class="card-thumb thumb-kitchen"></div>
+          <div class="card-info"><div class="card-name">3. Kitchen &amp; Dining</div></div>
+        </button>
+        <button class="model-card room-card" data-stop="3">
+          <div class="card-thumb thumb-patio"></div>
+          <div class="card-info"><div class="card-name">4. Covered Patio &amp; Pool</div></div>
+        </button>
+        <button class="model-card room-card" data-stop="4">
+          <div class="card-thumb thumb-master"></div>
+          <div class="card-info"><div class="card-name">5. Master Suite</div></div>
+        </button>
+        <button class="model-card room-card" data-stop="5">
+          <div class="card-thumb thumb-pyjama"></div>
+          <div class="card-info"><div class="card-name">6. Pyjama Lounge</div></div>
+        </button>
+      </div>
+    </section>
+
+    <!-- MINI GROUND FLOOR PLAN RADAR (shown during Interior Virtual Tour) -->
+    <div id="miniFloorplanCard" class="mini-floorplan glass hidden">
+      <div class="section-label" style="margin-bottom: 5px">GROUND FLOOR PLAN • LIVE VIEW</div>
+      <canvas id="floorplanMiniCanvas" width="180" height="118"></canvas>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

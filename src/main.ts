@@ -15,9 +15,14 @@ import { PlotManager } from './builder/PlotManager';
 import {
   BlueprintHouseBuilder,
   BlueprintId,
+  BLUEPRINT_CATALOG,
   FinishPresetId,
 } from './builder/BlueprintHouseBuilder';
-import { WalkthroughController, WalkthroughMode } from './camera/WalkthroughController';
+import {
+  WalkthroughController,
+  WalkthroughMode,
+  INTERIOR_TOUR_STOPS,
+} from './camera/WalkthroughController';
 
 class SteynCityApp {
   private engine: Engine;
@@ -32,6 +37,7 @@ class SteynCityApp {
 
   private activeBlueprintId: BlueprintId = 'horizon';
   private placeBlueBoxMode = false;
+  private currentPlotLabel = 'PLOT 412 • THE RESERVE';
 
   constructor() {
     const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
@@ -49,6 +55,10 @@ class SteynCityApp {
     const elevSampler = (x: number, z: number) => this.mapngTerrain.getElevationAt(x, z);
     this.plotManager.setElevationSampler(elevSampler);
     this.osmContext.setElevationSampler(elevSampler);
+
+    this.cameraCtrl.onTourUpdate = (stopIdx, pct, paused, localPos, localLook) => {
+      this.syncInteriorTourUI(stopIdx, pct, paused, localPos, localLook);
+    };
 
     this.bindPointerInteractions();
     this.bindUI();
@@ -68,27 +78,47 @@ class SteynCityApp {
     if (el) el.textContent = msg;
   }
 
+  /**
+   * Grades the real MapNG 3D terrain vertices cleanly beneath the active build zone so the
+   * property foundation sits 100% flush with the terrain surface (zero floating, zero clipping).
+   */
+  private gradeAndSnapBuildZone(widthM: number, depthM: number): Vector3 {
+    const box = this.plotManager.getBlueBoxState();
+    const padY = this.mapngTerrain.gradeTerrainPad(
+      box.position.x,
+      box.position.z,
+      widthM,
+      depthM,
+      box.rotationRad
+    );
+    const snapped = new Vector3(box.position.x, padY, box.position.z);
+    this.plotManager.moveBlueBoxTo(snapped);
+    this.plotManager.refreshElevations();
+    this.updateBlueBoxReadout();
+    return snapped;
+  }
+
   private async bootInitialScene(): Promise<void> {
-    // 1. Load the real MapNG 4096m x 4096m 3D heightmap + 4K satellite orthophoto first
     await this.mapngTerrain.load((s) => this.setStatus(s));
 
-    // 2. Snap curated Steyn City plots & Blue Build Box to exact real elevation
     this.plotManager.refreshElevations();
-    this.selectPlotAndSyncUI('plot-412');
+    this.selectPlotAndSyncUI('plot-412', false);
 
-    // 3. Place initial Horizon Estate on Plot 412 right on the real Steyn City topography
+    // Grade terrain pad under Plot 412 and seat The Horizon Estate flush on the real surface
+    const spec = BLUEPRINT_CATALOG[0];
+    const snapped = this.gradeAndSnapBuildZone(spec.widthM, spec.depthM);
     const box = this.plotManager.getBlueBoxState();
-    this.houseBuilder.buildBlueprint('horizon', box.position, box.rotationRad, false);
-    this.cameraCtrl.setFocusTarget(box.position, box.rotationRad);
+    this.houseBuilder.buildBlueprint('horizon', snapped, box.rotationRad, false);
+    this.cameraCtrl.setFocusTarget(snapped, box.rotationRad, false);
     this.cameraCtrl.setMode('orbit');
 
-    // 4. Stream real-world OSM buildings & roads snapped to the MapNG 3D elevation
     void this.osmContext.loadContextAround(STEYN_CITY_ORIGIN, 420, 36, (s) => this.setStatus(s));
   }
 
-  private selectPlotAndSyncUI(plotId: string): void {
+  private selectPlotAndSyncUI(plotId: string, animateCamera = true): void {
     const plot = this.plotManager.selectPlot(plotId);
     if (!plot) return;
+    this.currentPlotLabel = plot.title;
 
     const titleEl = document.getElementById('plotTitle');
     const metaEl = document.getElementById('plotMeta');
@@ -118,7 +148,7 @@ class SteynCityApp {
 
     this.updateBlueBoxReadout();
     const box = this.plotManager.getBlueBoxState();
-    this.cameraCtrl.setFocusTarget(box.position, box.rotationRad);
+    this.cameraCtrl.setFocusTarget(box.position, box.rotationRad, animateCamera);
   }
 
   private updateBlueBoxReadout(): void {
@@ -148,13 +178,14 @@ class SteynCityApp {
 
   private triggerAnimatedBlueprintBuild(blueprintId?: BlueprintId): void {
     if (blueprintId) this.activeBlueprintId = blueprintId;
+    const spec = BLUEPRINT_CATALOG.find((b) => b.id === this.activeBlueprintId) || BLUEPRINT_CATALOG[0];
+
+    // Smoothly grade the real MapNG terrain surface underneath the property footprint first!
+    const snapped = this.gradeAndSnapBuildZone(spec.widthM, spec.depthM);
     const box = this.plotManager.getBlueBoxState();
 
     this.toggleBlueBoxMode(false);
-    this.cameraCtrl.setFocusTarget(box.position, box.rotationRad);
-    if (this.cameraCtrl.mode !== 'orbit' && this.cameraCtrl.mode !== 'drone') {
-      this.cameraCtrl.setMode('orbit');
-    }
+    this.cameraCtrl.setFocusTarget(snapped, box.rotationRad, true);
 
     const progressWrap = document.getElementById('buildProgressWrap');
     const stageEl = document.getElementById('buildStageLabel');
@@ -162,9 +193,9 @@ class SteynCityApp {
     const barEl = document.getElementById('buildBarFill');
     progressWrap?.classList.remove('hidden');
 
-    const spec = this.houseBuilder.buildBlueprint(
+    this.houseBuilder.buildBlueprint(
       this.activeBlueprintId,
-      box.position,
+      snapped,
       box.rotationRad,
       true,
       (pct, stage, done) => {
@@ -173,14 +204,14 @@ class SteynCityApp {
         if (barEl) barEl.style.width = `${pct}%`;
         if (done) {
           this.setStatus(
-            `${spec.name} constructed (${spec.areaSqm.toLocaleString()} m²) — Ready for 3D Interior Tour`
+            `${spec.name} aligned flush on graded terrain (${spec.areaSqm.toLocaleString()} m²) — Ready for 3D Interior Tour`
           );
           setTimeout(() => progressWrap?.classList.add('hidden'), 1800);
         }
       }
     );
 
-    this.setStatus(`Constructing ${spec.name} from blueprint...`);
+    this.setStatus(`Grading terrain pad & constructing ${spec.name}...`);
   }
 
   private bindPointerInteractions(): void {
@@ -191,27 +222,25 @@ class SteynCityApp {
       const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY);
       if (!pick || !pick.hit || !pick.pickedPoint) return;
 
-      // 1. If Blue Build Box placement mode is active, drop the Blue Box right onto the 3D terrain!
       if (this.placeBlueBoxMode) {
         this.plotManager.moveBlueBoxTo(pick.pickedPoint);
         this.updateBlueBoxReadout();
         const box = this.plotManager.getBlueBoxState();
-        this.cameraCtrl.setFocusTarget(box.position, box.rotationRad);
+        this.cameraCtrl.setFocusTarget(box.position, box.rotationRad, true);
         const coords = this.projection.metersToLatLon(box.position.x, box.position.z);
         const asl = this.mapngTerrain.getAslElevationAt(box.position.x, box.position.z);
         this.setStatus(
-          `Blue Build Zone placed at ${coords.lat.toFixed(5)}°, ${coords.lon.toFixed(
+          `Blue Build Zone snapped to terrain at ${coords.lat.toFixed(5)}°, ${coords.lon.toFixed(
             5
           )}° (${asl.toFixed(1)} m ASL) — Click Animate Blueprint Build`
         );
         return;
       }
 
-      // 2. Otherwise clicking a curated cadastral plot pad selects it
       const plotId = pick.pickedMesh?.metadata?.plotId as string | undefined;
       if (plotId) {
-        this.selectPlotAndSyncUI(plotId);
-        this.setStatus(`Selected ${CURATED_PLOTS.find((p) => p.id === plotId)?.title || plotId}`);
+        this.selectPlotAndSyncUI(plotId, true);
+        this.setStatus(`Flying to ${CURATED_PLOTS.find((p) => p.id === plotId)?.title || plotId}`);
       }
     });
   }
@@ -242,22 +271,26 @@ class SteynCityApp {
           item.onclick = () => {
             searchResults.classList.add('hidden');
             searchInput.value = r.label;
+            this.toggleInteriorHud(false);
+
             if (r.plotId) {
-              this.selectPlotAndSyncUI(r.plotId);
-              this.cameraCtrl.setMode('orbit');
+              this.selectPlotAndSyncUI(r.plotId, true);
+              this.setStatus(`Flying to ${r.label}...`);
             } else if (this.mapngTerrain.isPointInBounds(r.lat, r.lon)) {
-              // Fly directly to the exact metric coordinate on the 4km x 4km MapNG 3D Terrain!
               const m = this.projection.latLonToMeters(r.lat, r.lon);
               const elev = this.mapngTerrain.getElevationAt(m.x, m.z);
               const target = new Vector3(m.x, elev, m.z);
+              this.currentPlotLabel = r.label.toUpperCase();
+              const titleEl = document.getElementById('plotTitle');
+              if (titleEl) titleEl.textContent = this.currentPlotLabel;
               this.plotManager.moveBlueBoxTo(target);
               this.updateBlueBoxReadout();
-              this.cameraCtrl.setFocusTarget(target, 0);
-              this.cameraCtrl.setMode('orbit');
+              // Smooth cinematic parabolic flight to the searched address!
+              this.cameraCtrl.flyTo(target, 96, 1.8);
               this.toggleBlueBoxMode(true);
               const asl = this.mapngTerrain.getAslElevationAt(m.x, m.z);
               this.setStatus(
-                `Navigated to ${r.label} on MapNG 3D Terrain (${asl.toFixed(1)} m ASL) — Click vacant plot to place Blue Box`
+                `Flying to ${r.label} (${asl.toFixed(1)} m ASL) — Click vacant stand to place Blue Box`
               );
             } else {
               this.setStatus(
@@ -283,13 +316,31 @@ class SteynCityApp {
         btn.classList.add('active');
         const layer = btn.dataset.layer as MapLayerMode;
         this.mapngTerrain.setLayerMode(layer);
-        this.plotManager.setPlotsVisible(layer === 'cadastral' || layer === 'openplots' || layer === 'satellite');
-        this.osmContext.setVisible(layer === 'mesh3d' || layer === 'satellite');
       });
     });
 
+    // Feature Visibility Checkboxes (3D Property / Buildings / Roads / Plots / Blue Box)
+    (document.getElementById('chk3dModel') as HTMLInputElement).addEventListener('change', (e) => {
+      this.houseBuilder.setVisible((e.target as HTMLInputElement).checked);
+    });
+    (document.getElementById('chkBuildings') as HTMLInputElement).addEventListener('change', (e) => {
+      this.osmContext.setBuildingsVisible((e.target as HTMLInputElement).checked);
+    });
+    (document.getElementById('chkRoads') as HTMLInputElement).addEventListener('change', (e) => {
+      this.osmContext.setRoadsVisible((e.target as HTMLInputElement).checked);
+    });
+    (document.getElementById('chkPlots') as HTMLInputElement).addEventListener('change', (e) => {
+      this.plotManager.setPlotsVisible((e.target as HTMLInputElement).checked);
+    });
+    (document.getElementById('chkBlueBox') as HTMLInputElement).addEventListener('change', (e) => {
+      this.plotManager.setBlueBoxVisible((e.target as HTMLInputElement).checked);
+    });
+
     // Top mode pills
-    document.getElementById('pillBlueBox')?.addEventListener('click', () => this.toggleBlueBoxMode());
+    document.getElementById('pillBlueBox')?.addEventListener('click', () => {
+      this.toggleInteriorHud(false);
+      this.toggleBlueBoxMode();
+    });
     document.getElementById('pillWalkthrough')?.addEventListener('click', () => {
       this.setWalkthroughMode('interior');
     });
@@ -325,14 +376,25 @@ class SteynCityApp {
       this.setWalkthroughMode('orbit');
     });
 
-    // Right panel toggles & sun study
-    (document.getElementById('toggle3dModel') as HTMLInputElement).addEventListener('change', (e) => {
-      this.houseBuilder.setVisible((e.target as HTMLInputElement).checked);
+    // Interior Guided Tour buttons
+    document.getElementById('btnExitInterior')?.addEventListener('click', () => this.setWalkthroughMode('orbit'));
+    document.getElementById('btnExitInteriorTop')?.addEventListener('click', () => this.setWalkthroughMode('orbit'));
+    document.getElementById('btnTourPause')?.addEventListener('click', () => {
+      const paused = this.cameraCtrl.toggleTourPause();
+      const btn = document.getElementById('btnTourPause');
+      if (btn) btn.textContent = paused ? '▶ RESUME TOUR' : '⏸ PAUSE TOUR';
     });
-    (document.getElementById('toggleOsmContext') as HTMLInputElement).addEventListener('change', (e) => {
-      this.osmContext.setVisible((e.target as HTMLInputElement).checked);
+    document.getElementById('btnTourPrev')?.addEventListener('click', () => this.cameraCtrl.prevTourStop());
+    document.getElementById('btnTourNext')?.addEventListener('click', () => this.cameraCtrl.nextTourStop());
+
+    document.querySelectorAll<HTMLElement>('.tour-stop, .room-card').forEach((el) => {
+      el.addEventListener('click', () => {
+        const stopIdx = parseInt(el.dataset.stop || '0', 10);
+        this.cameraCtrl.jumpToTourStop(stopIdx);
+      });
     });
 
+    // Sun study
     const sunSlider = document.getElementById('sunSlider') as HTMLInputElement;
     const sunLabel = document.getElementById('sunTimeLabel') as HTMLDivElement;
     sunSlider.addEventListener('input', () => {
@@ -348,12 +410,9 @@ class SteynCityApp {
     });
 
     // Finish presets
-    (document.getElementById('finishPresetSelect') as HTMLSelectElement).addEventListener(
-      'change',
-      (e) => {
-        this.houseBuilder.applyFinishPreset((e.target as HTMLSelectElement).value as FinishPresetId);
-      }
-    );
+    (document.getElementById('finishPresetSelect') as HTMLSelectElement).addEventListener('change', (e) => {
+      this.houseBuilder.applyFinishPreset((e.target as HTMLSelectElement).value as FinishPresetId);
+    });
 
     // Bottom dock cards
     document.querySelectorAll<HTMLButtonElement>('.model-card[data-blueprint]').forEach((card) => {
@@ -364,14 +423,15 @@ class SteynCityApp {
       });
     });
 
-    // Custom Blender .GLB/.GLTF upload
+    // Custom Blender .GLB/.GLTF upload (also grades terrain pad flush!)
     const glbInput = document.getElementById('glbUploadInput') as HTMLInputElement;
     glbInput.addEventListener('change', async () => {
       const file = glbInput.files?.[0];
       if (!file) return;
       const box = this.plotManager.getBlueBoxState();
-      this.setStatus(`Importing ${file.name} at 1:1 metric scale...`);
-      await this.houseBuilder.loadCustomGlbFile(file, box.position, box.rotationRad, (msg) =>
+      const snapped = this.gradeAndSnapBuildZone(box.widthM, box.depthM);
+      this.setStatus(`Grading terrain pad & importing ${file.name} at 1:1 metric scale...`);
+      await this.houseBuilder.loadCustomGlbFile(file, snapped, box.rotationRad, (msg) =>
         this.setStatus(msg)
       );
       glbInput.value = '';
@@ -398,20 +458,141 @@ class SteynCityApp {
     });
   }
 
+  private toggleInteriorHud(isInterior: boolean): void {
+    document.getElementById('panelLeftMasterplan')?.classList.toggle('hidden', isInterior);
+    document.getElementById('bottomDockMasterplan')?.classList.toggle('hidden', isInterior);
+    document.getElementById('layerTabsBar')?.classList.toggle('hidden', isInterior);
+
+    document.getElementById('panelLeftInterior')?.classList.toggle('hidden', !isInterior);
+    document.getElementById('bottomDockInterior')?.classList.toggle('hidden', !isInterior);
+    document.getElementById('interiorBreadcrumb')?.classList.toggle('hidden', !isInterior);
+    document.getElementById('miniFloorplanCard')?.classList.toggle('hidden', !isInterior);
+
+    if (isInterior) {
+      const spec = this.houseBuilder.currentBlueprint;
+      const titleEl = document.getElementById('interiorPlotTitle');
+      const subEl = document.getElementById('interiorModelSub');
+      const crumbEl = document.getElementById('interiorBreadcrumbText');
+      if (titleEl) titleEl.textContent = this.currentPlotLabel;
+      if (subEl) subEl.textContent = `${spec.name} (${spec.beds} Bed, ${spec.baths} Bath)`;
+      if (crumbEl) {
+        crumbEl.textContent = `${this.currentPlotLabel} › INTERIOR WALKTHROUGH: ${spec.name.toUpperCase()}`;
+      }
+    }
+  }
+
+  private syncInteriorTourUI(
+    stopIdx: number,
+    pct: number,
+    paused: boolean,
+    localPos: Vector3,
+    localLook: Vector3
+  ): void {
+    const labelEl = document.getElementById('tourProgressLabel');
+    const barEl = document.getElementById('tourBarFill');
+    const pauseBtn = document.getElementById('btnTourPause');
+    if (labelEl) labelEl.textContent = `Tour Progress: ${pct}% • Step ${stopIdx + 1} of ${INTERIOR_TOUR_STOPS.length}`;
+    if (barEl) barEl.style.width = `${pct}%`;
+    if (pauseBtn) pauseBtn.textContent = paused ? '▶ RESUME TOUR' : '⏸ PAUSE TOUR';
+
+    document.querySelectorAll<HTMLLIElement>('.tour-stop').forEach((li) => {
+      const idx = parseInt(li.dataset.stop || '0', 10);
+      const stop = INTERIOR_TOUR_STOPS[idx];
+      const active = idx === stopIdx;
+      li.classList.toggle('active', active);
+      li.textContent = active ? `▸ ${stop.title} (Current)` : idx < stopIdx ? `✓ ${stop.title}` : stop.title;
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.room-card').forEach((card) => {
+      const idx = parseInt(card.dataset.stop || '0', 10);
+      const active = idx === stopIdx;
+      card.classList.toggle('selected', active);
+      const badge = card.querySelector('.badge-selected');
+      if (active && !badge) {
+        const b = document.createElement('span');
+        b.className = 'badge-selected';
+        b.textContent = 'VIEWING';
+        card.querySelector('.card-thumb')?.appendChild(b);
+      } else if (!active && badge) {
+        badge.remove();
+      }
+    });
+
+    this.drawMiniFloorplan(localPos, localLook);
+  }
+
+  private drawMiniFloorplan(localPos: Vector3, localLook: Vector3): void {
+    const canvas = document.getElementById('floorplanMiniCanvas') as HTMLCanvasElement | null;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Architectural blueprint walls
+    ctx.strokeStyle = 'rgba(201, 169, 110, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(18, 16, w - 36, h - 42);
+    // Internal room dividers
+    ctx.beginPath();
+    ctx.moveTo(w * 0.54, 16);
+    ctx.lineTo(w * 0.54, h - 26);
+    ctx.moveTo(18, h * 0.45);
+    ctx.lineTo(w * 0.54, h * 0.45);
+    ctx.stroke();
+
+    // Infinity pool footprint at bottom
+    ctx.fillStyle = 'rgba(41, 151, 255, 0.25)';
+    ctx.strokeStyle = 'rgba(41, 151, 255, 0.7)';
+    ctx.fillRect(28, h - 22, 86, 14);
+    ctx.strokeRect(28, h - 22, 86, 14);
+
+    // Map local house meters (-14..+14 X, -10..+10 Z) onto mini-canvas
+    const toPx = (x: number, z: number) => ({
+      px: w * 0.5 + (x / 16) * (w * 0.42),
+      py: h * 0.5 + (z / 12) * (h * 0.38),
+    });
+
+    const p = toPx(localPos.x, localPos.z);
+    const l = toPx(localLook.x, localLook.z);
+    const ang = Math.atan2(l.py - p.py, l.px - p.px);
+
+    // Golden vision cone
+    ctx.save();
+    ctx.translate(p.px, p.py);
+    ctx.rotate(ang);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 28, -0.45, 0.45);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(224, 195, 137, 0.34)';
+    ctx.fill();
+    ctx.restore();
+
+    // Live camera dot
+    ctx.beginPath();
+    ctx.arc(p.px, p.py, 4, 0, Math.PI * 2);
+    ctx.fillStyle = '#e0c389';
+    ctx.fill();
+  }
+
   private setWalkthroughMode(mode: WalkthroughMode): void {
     const box = this.plotManager.getBlueBoxState();
-    this.cameraCtrl.setFocusTarget(box.position, box.rotationRad);
+    this.cameraCtrl.setFocusTarget(box.position, box.rotationRad, false);
     this.cameraCtrl.setMode(mode);
+    this.toggleInteriorHud(mode === 'interior');
 
     document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.cam === mode);
     });
 
     const labels: Record<WalkthroughMode, string> = {
-      orbit: 'Masterplan Orbit View • Drag to rotate, Scroll to zoom across 4 km × 4 km MapNG Estate',
+      orbit: 'Masterplan Orbit • Scroll to zoom • Right-Drag pan • WASD + Shift for fast glide',
       drone: 'Drone Flyover Active • Cinematic 360° Estate Orbit',
       pedestrian: 'Pedestrian Eye-Level (1.72 m) • Use WASD + Mouse Drag to explore',
-      interior: 'AAA Interior Virtual Tour Active • Gliding through Lounge, Kitchen & Pool Terrace',
+      interior: '3D Interior Guided Tour Active • Use Room Selector or Prev/Next to explore',
       golf: 'Signature View from Steyn City Golf Course',
     };
     this.setStatus(labels[mode]);
