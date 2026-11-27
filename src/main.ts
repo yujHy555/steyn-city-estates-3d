@@ -8,7 +8,7 @@ import {
 import { GeoProjection, STEYN_CITY_ORIGIN } from './geo/GeoProjection';
 import { MapLayerMode } from './map/SatelliteTileSystem';
 import { MapNGTerrainSystem } from './map/MapNGTerrainSystem';
-import { OsmContextLoader } from './map/OsmContextLoader';
+import { MapNGWorldLoader } from './map/MapNGWorldLoader';
 import { searchAddressOrPlot, CURATED_PLOTS } from './map/Geocoder';
 import { SunStudySystem } from './lighting/SunStudySystem';
 import { PlotManager } from './builder/PlotManager';
@@ -29,7 +29,7 @@ class SteynCityApp {
   private scene: Scene;
   private projection: GeoProjection;
   private mapngTerrain: MapNGTerrainSystem;
-  private osmContext: OsmContextLoader;
+  private mapngWorld: MapNGWorldLoader;
   private sunStudy: SunStudySystem;
   private plotManager: PlotManager;
   private houseBuilder: BlueprintHouseBuilder;
@@ -48,13 +48,13 @@ class SteynCityApp {
     this.sunStudy = new SunStudySystem(this.scene);
     this.cameraCtrl = new WalkthroughController(this.scene, canvas);
     this.mapngTerrain = new MapNGTerrainSystem(this.scene);
-    this.osmContext = new OsmContextLoader(this.scene, this.projection, this.sunStudy.shadowGen);
+    this.mapngWorld = new MapNGWorldLoader(this.scene, this.sunStudy.shadowGen);
     this.plotManager = new PlotManager(this.scene);
     this.houseBuilder = new BlueprintHouseBuilder(this.scene, this.sunStudy.shadowGen);
 
     const elevSampler = (x: number, z: number) => this.mapngTerrain.getElevationAt(x, z);
     this.plotManager.setElevationSampler(elevSampler);
-    this.osmContext.setElevationSampler(elevSampler);
+    this.mapngWorld.setElevationSampler(elevSampler);
 
     this.cameraCtrl.onTourUpdate = (stopIdx, pct, paused, localPos, localLook) => {
       this.syncInteriorTourUI(stopIdx, pct, paused, localPos, localLook);
@@ -133,6 +133,7 @@ class SteynCityApp {
     const snapped = new Vector3(box.position.x, padY, box.position.z);
     this.plotManager.moveBlueBoxTo(snapped);
     this.plotManager.refreshElevations();
+    this.mapngWorld.setClearZone(snapped.x, snapped.z, Math.max(widthM, depthM) * 0.75 + 14);
     this.updateBlueBoxReadout();
     return snapped;
   }
@@ -151,7 +152,8 @@ class SteynCityApp {
     this.cameraCtrl.setFocusTarget(snapped, box.rotationRad, false);
     this.cameraCtrl.setMode('orbit');
 
-    void this.osmContext.loadContextAround(STEYN_CITY_ORIGIN, 420, 36, (s) => this.setStatus(s));
+    // Load all 4,403 real MapNG buildings, 646 roads, 6,500 trees & 56 lakes onto the 3D terrain!
+    void this.mapngWorld.load((s) => this.setStatus(s));
   }
 
   private selectPlotAndSyncUI(plotId: string, animateCamera = true): void {
@@ -358,15 +360,21 @@ class SteynCityApp {
       });
     });
 
-    // Feature Visibility Checkboxes (3D Property / Buildings / Roads / Plots / Blue Box)
+    // Feature Visibility Checkboxes (3D Property / MapNG Buildings / Roads / Trees / Water / Plots / Blue Box)
     (document.getElementById('chk3dModel') as HTMLInputElement).addEventListener('change', (e) => {
       this.houseBuilder.setVisible((e.target as HTMLInputElement).checked);
     });
     (document.getElementById('chkBuildings') as HTMLInputElement).addEventListener('change', (e) => {
-      this.osmContext.setBuildingsVisible((e.target as HTMLInputElement).checked);
+      this.mapngWorld.setBuildingsVisible((e.target as HTMLInputElement).checked);
     });
     (document.getElementById('chkRoads') as HTMLInputElement).addEventListener('change', (e) => {
-      this.osmContext.setRoadsVisible((e.target as HTMLInputElement).checked);
+      this.mapngWorld.setRoadsVisible((e.target as HTMLInputElement).checked);
+    });
+    (document.getElementById('chkTrees') as HTMLInputElement).addEventListener('change', (e) => {
+      this.mapngWorld.setTreesVisible((e.target as HTMLInputElement).checked);
+    });
+    (document.getElementById('chkWater') as HTMLInputElement).addEventListener('change', (e) => {
+      this.mapngWorld.setWaterVisible((e.target as HTMLInputElement).checked);
     });
     (document.getElementById('chkPlots') as HTMLInputElement).addEventListener('change', (e) => {
       this.plotManager.setPlotsVisible((e.target as HTMLInputElement).checked);
