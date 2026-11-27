@@ -317,8 +317,10 @@ export class BlueprintHouseBuilder {
       return m;
     };
 
-    // === PHASE 2 (0.12 -> 0.36): Foundation Plinth, Lawn Terrace & Pool Basin ===
-    addBox('landscapedPlinth', W + 6, 0.22, D + 8, 0, 0.11, 0, this.lawnMat, 0.1, 0.25, false);
+    // === PHASE 2 (0.12 -> 0.36): Retaining Slope Plinth, Lawn Terrace & Pool Basin ===
+    // Deep architectural sandstone retaining plinth keeps the residence anchored cleanly on sloping Steyn City stands
+    addBox('retainingSlopePlinth', W + 6.2, 4.2, D + 8.2, 0, -2.05, 0, this.accentStoneMat, 0.08, 0.22, false);
+    addBox('landscapedPlinth', W + 6, 0.26, D + 8, 0, 0.13, 0, this.lawnMat, 0.1, 0.25, false);
     addBox('mainFloorSlab', W, 0.38, D * 0.72, 0, 0.36, -D * 0.12, this.slabMat, 0.14, 0.32);
     // Entertainer pool deck (front north-facing terrace)
     addBox('poolDeck', W * 0.92, 0.32, 6.2, 0, 0.3, D * 0.36, this.timberMat, 0.18, 0.35);

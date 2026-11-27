@@ -32,6 +32,11 @@ export class OsmContextLoader {
   private roofMat: PBRMaterial;
   private roadMat: PBRMaterial;
   private visible = true;
+  private getElevation: (x: number, z: number) => number = () => 0;
+
+  public setElevationSampler(fn: (x: number, z: number) => number): void {
+    this.getElevation = fn;
+  }
 
   constructor(scene: Scene, projection: GeoProjection, shadowGen: ShadowGenerator) {
     this.scene = scene;
@@ -189,8 +194,9 @@ export class OsmContextLoader {
     const cx = (minX + maxX) * 0.5;
     const cz = (minZ + maxZ) * 0.5;
 
-    const body = MeshBuilder.CreateBox(name, { width: w, height: heightM, depth: d }, this.scene);
-    body.position.set(cx, heightM * 0.5, cz);
+    const body = MeshBuilder.CreateBox(name, { width: w, height: heightM + 2.5, depth: d }, this.scene);
+    const groundY = this.getElevation(cx, cz);
+    body.position.set(cx, groundY + (heightM - 2.5) * 0.5, cz);
     body.material = this.buildingMat;
     body.parent = this.root;
     body.receiveShadows = true;
@@ -201,7 +207,7 @@ export class OsmContextLoader {
       { width: w + 0.5, height: 0.45, depth: d + 0.5 },
       this.scene
     );
-    roof.position.set(cx, heightM + 0.22, cz);
+    roof.position.set(cx, groundY + heightM + 0.22, cz);
     roof.material = this.roofMat;
     roof.parent = this.root;
   }
@@ -219,8 +225,12 @@ export class OsmContextLoader {
       if (dir.lengthSquared() < 1e-4) continue;
       dir.normalize();
       const perp = new Vector3(-dir.z, 0, dir.x);
-      left.push(new Vector3(pts[i].x + perp.x * half, 0.06, pts[i].z + perp.z * half));
-      right.push(new Vector3(pts[i].x - perp.x * half, 0.06, pts[i].z - perp.z * half));
+      const lx = pts[i].x + perp.x * half;
+      const lz = pts[i].z + perp.z * half;
+      const rx = pts[i].x - perp.x * half;
+      const rz = pts[i].z - perp.z * half;
+      left.push(new Vector3(lx, this.getElevation(lx, lz) + 0.16, lz));
+      right.push(new Vector3(rx, this.getElevation(rx, rz) + 0.16, rz));
     }
 
     if (left.length < 2) return;
@@ -252,8 +262,9 @@ export class OsmContextLoader {
     ];
 
     spots.forEach(([x, z, w, d, h, rot], idx) => {
-      const box = MeshBuilder.CreateBox(`fallback_bldg_${idx}`, { width: w, height: h, depth: d }, this.scene);
-      box.position.set(x, h * 0.5, z);
+      const groundY = this.getElevation(x, z);
+      const box = MeshBuilder.CreateBox(`fallback_bldg_${idx}`, { width: w, height: h + 2.5, depth: d }, this.scene);
+      box.position.set(x, groundY + (h - 2.5) * 0.5, z);
       box.rotation.y = (rot * Math.PI) / 180;
       box.material = this.buildingMat;
       box.parent = this.root;
@@ -265,7 +276,7 @@ export class OsmContextLoader {
         { width: w + 0.6, height: 0.45, depth: d + 0.6 },
         this.scene
       );
-      cap.position.set(x, h + 0.22, z);
+      cap.position.set(x, groundY + h + 0.22, z);
       cap.rotation.y = (rot * Math.PI) / 180;
       cap.material = this.roofMat;
       cap.parent = this.root;

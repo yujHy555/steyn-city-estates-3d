@@ -44,6 +44,8 @@ export class PlotManager {
   };
   private pulseTime = 0;
   private blueBoxMat: StandardMaterial;
+  private getElevation: (x: number, z: number) => number = () => 0;
+  private plotHolders = new Map<string, TransformNode>();
 
   constructor(scene: Scene) {
     this.scene = scene;
@@ -121,9 +123,10 @@ export class PlotManager {
       ];
 
       const holder = new TransformNode(`plotHolder_${plot.id}`, this.scene);
-      holder.position.set(plot.localX, 0, plot.localZ);
+      holder.position.set(plot.localX, this.getElevation(plot.localX, plot.localZ), plot.localZ);
       holder.rotation.y = (plot.rotationDeg * Math.PI) / 180;
       holder.parent = this.plotsRoot;
+      this.plotHolders.set(plot.id, holder);
 
       const border = MeshBuilder.CreateLines(`plotBorder_${plot.id}`, { points: pts }, this.scene);
       border.parent = holder;
@@ -161,6 +164,25 @@ export class PlotManager {
     }
   }
 
+  public setElevationSampler(fn: (x: number, z: number) => number): void {
+    this.getElevation = fn;
+    this.refreshElevations();
+  }
+
+  public refreshElevations(): void {
+    for (const plot of CURATED_PLOTS) {
+      const h = this.plotHolders.get(plot.id);
+      if (h) {
+        h.position.y = this.getElevation(plot.localX, plot.localZ) + 0.15;
+      }
+    }
+    this.blueBoxState.position.y = this.getElevation(
+      this.blueBoxState.position.x,
+      this.blueBoxState.position.z
+    );
+    this.syncBlueBoxTransform();
+  }
+
   public setPlotsVisible(visible: boolean): void {
     this.plotsRoot.setEnabled(visible);
   }
@@ -187,7 +209,8 @@ export class PlotManager {
     }
 
     // Center the blue build box on this plot with comfortable metric setbacks
-    this.blueBoxState.position.set(plot.localX, 0, plot.localZ);
+    const elev = this.getElevation(plot.localX, plot.localZ);
+    this.blueBoxState.position.set(plot.localX, elev, plot.localZ);
     this.blueBoxState.widthM = Math.round(Math.min(30, plot.widthM * 0.64));
     this.blueBoxState.depthM = Math.round(Math.min(24, plot.depthM * 0.58));
     this.blueBoxState.rotationRad = (plot.rotationDeg * Math.PI) / 180;
@@ -209,7 +232,8 @@ export class PlotManager {
   }
 
   public moveBlueBoxTo(worldPos: Vector3): void {
-    this.blueBoxState.position.set(worldPos.x, 0, worldPos.z);
+    const elev = this.getElevation(worldPos.x, worldPos.z);
+    this.blueBoxState.position.set(worldPos.x, elev, worldPos.z);
     this.blueBoxState.placed = true;
     this.syncBlueBoxTransform();
   }

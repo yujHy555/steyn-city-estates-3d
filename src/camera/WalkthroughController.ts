@@ -39,12 +39,12 @@ export class WalkthroughController {
     );
     this.orbitCamera.attachControl(canvas, true);
     this.orbitCamera.lowerRadiusLimit = 14;
-    this.orbitCamera.upperRadiusLimit = 520;
+    this.orbitCamera.upperRadiusLimit = 1450;
     this.orbitCamera.lowerBetaLimit = 0.14;
     this.orbitCamera.upperBetaLimit = Math.PI * 0.47;
-    this.orbitCamera.wheelPrecision = 4;
-    this.orbitCamera.panningSensibility = 60;
-    this.orbitCamera.maxZ = 3500;
+    this.orbitCamera.wheelPrecision = 2.5;
+    this.orbitCamera.panningSensibility = 45;
+    this.orbitCamera.maxZ = 8000;
 
     this.walkCamera = new FreeCamera('walkthroughCam', new Vector3(0, 1.75, 18), scene);
     this.walkCamera.speed = 0.38;
@@ -70,8 +70,9 @@ export class WalkthroughController {
       } else if (this.mode === 'interior') {
         this.tickInteriorTour(dt);
       } else if (this.mode === 'pedestrian') {
-        // Clamp pedestrian eye-level height to metric 1.72m above ground/floor
-        this.walkCamera.position.y = Math.max(1.72, Math.min(5.5, this.walkCamera.position.y));
+        // Clamp pedestrian eye-level height to metric 1.72m above the active plot's real terrain elevation
+        const baseY = this.houseOrigin.y;
+        this.walkCamera.position.y = Math.max(baseY + 1.72, Math.min(baseY + 7.0, this.walkCamera.position.y));
       }
     });
   }
@@ -80,7 +81,7 @@ export class WalkthroughController {
     this.houseOrigin.copyFrom(pos);
     this.houseRotationY = rotationY;
     if (this.mode === 'orbit' || this.mode === 'drone') {
-      this.orbitCamera.setTarget(new Vector3(pos.x, 3.0, pos.z));
+      this.orbitCamera.setTarget(new Vector3(pos.x, pos.y + 3.0, pos.z));
     }
   }
 
@@ -91,7 +92,7 @@ export class WalkthroughController {
       this.walkCamera.detachControl();
       this.scene.activeCamera = this.orbitCamera;
       this.orbitCamera.attachControl(this.canvas, true);
-      this.orbitCamera.setTarget(new Vector3(this.houseOrigin.x, 2.5, this.houseOrigin.z));
+      this.orbitCamera.setTarget(new Vector3(this.houseOrigin.x, this.houseOrigin.y + 2.5, this.houseOrigin.z));
       this.orbitCamera.radius = 86;
       this.orbitCamera.beta = Math.PI * 0.34;
     } else if (mode === 'drone') {
@@ -99,12 +100,12 @@ export class WalkthroughController {
       this.scene.activeCamera = this.orbitCamera;
       this.orbitCamera.attachControl(this.canvas, true);
       this.droneAngle = this.orbitCamera.alpha;
-      this.orbitCamera.setTarget(new Vector3(this.houseOrigin.x, 4.0, this.houseOrigin.z));
+      this.orbitCamera.setTarget(new Vector3(this.houseOrigin.x, this.houseOrigin.y + 4.0, this.houseOrigin.z));
     } else if (mode === 'golf') {
       this.walkCamera.detachControl();
       this.scene.activeCamera = this.orbitCamera;
       this.orbitCamera.attachControl(this.canvas, true);
-      this.orbitCamera.setTarget(new Vector3(this.houseOrigin.x, 4.0, this.houseOrigin.z));
+      this.orbitCamera.setTarget(new Vector3(this.houseOrigin.x, this.houseOrigin.y + 4.0, this.houseOrigin.z));
       this.orbitCamera.alpha = this.houseRotationY + Math.PI * 0.42;
       this.orbitCamera.beta = 1.38;
       this.orbitCamera.radius = 74;

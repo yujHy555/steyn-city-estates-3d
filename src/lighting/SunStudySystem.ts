@@ -30,10 +30,10 @@ export class SunStudySystem {
     scene.clearColor = new Color4(0.11, 0.14, 0.19, 1);
 
     this.sunLight = new DirectionalLight('sunLight', new Vector3(-0.4, -0.75, -0.5), scene);
-    this.sunLight.position = new Vector3(120, 180, 120);
+    this.sunLight.position = new Vector3(120, 260, 120);
     this.sunLight.intensity = 2.6;
     this.sunLight.shadowMinZ = 10;
-    this.sunLight.shadowMaxZ = 520;
+    this.sunLight.shadowMaxZ = 1200;
 
     this.hemiLight = new HemisphericLight('hemiLight', new Vector3(0, 1, 0), scene);
     this.hemiLight.intensity = 0.72;
@@ -53,7 +53,7 @@ export class SunStudySystem {
     this.skyMat.disableLighting = true;
     this.skyMat.backFaceCulling = false;
 
-    this.skyDome = MeshBuilder.CreateSphere('skyDome', { diameter: 2600, segments: 24 }, scene);
+    this.skyDome = MeshBuilder.CreateSphere('skyDome', { diameter: 9000, segments: 24 }, scene);
     this.skyDome.material = this.skyMat;
     this.skyDome.isPickable = false;
     this.skyDome.infiniteDistance = true;

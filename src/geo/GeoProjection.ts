@@ -1,7 +1,7 @@
 /**
  * Exact local metric projection (1 Babylon.js unit = 1.0 real-world meter).
- * X = East (+m), Z = North (+m), Y = Elevation (+m).
- * Anchored to Steyn City, Johannesburg by default and dynamically recentered on address search.
+ * X = East (+m), Z = North (+m), Y = Elevation (+m above local datum).
+ * Anchored to the exact MapNG Johannesburg Ward 96 / Steyn City export center.
  */
 
 export interface LatLon {
@@ -9,9 +9,24 @@ export interface LatLon {
   lon: number;
 }
 
+export interface GeoBounds {
+  north: number;
+  south: number;
+  east: number;
+  west: number;
+}
+
+/** Exact center of the MapNG Johannesburg Ward 96 (Steyn City) 4096m x 4096m export */
 export const STEYN_CITY_ORIGIN: LatLon = {
-  lat: -25.9735,
-  lon: 27.9975,
+  lat: -25.963986739799576,
+  lon: 27.97874450683594,
+};
+
+export const MAPNG_BOUNDS: GeoBounds = {
+  north: -25.945500889960993,
+  south: -25.98247258963816,
+  west: 27.95829481762712,
+  east: 27.999194196044897,
 };
 
 const EARTH_RADIUS_M = 6378137.0;
@@ -48,6 +63,10 @@ export class GeoProjection {
     return { lat, lon };
   }
 
+  public static isInsideBounds(lat: number, lon: number, bounds: GeoBounds = MAPNG_BOUNDS): boolean {
+    return lat <= bounds.north && lat >= bounds.south && lon >= bounds.west && lon <= bounds.east;
+  }
+
   /** Convert lat/lon to slippy-map tile coordinates (fractional) at zoom z. */
   public static latLonToTileFrac(lat: number, lon: number, zoom: number): { tx: number; ty: number } {
     const n = Math.pow(2, zoom);
@@ -56,14 +75,6 @@ export class GeoProjection {
     const ty =
       ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
     return { tx, ty };
-  }
-
-  /** Convert integer/fractional tile coords back to lat/lon. */
-  public static tileToLatLon(tx: number, ty: number, zoom: number): LatLon {
-    const n = Math.pow(2, zoom);
-    const lon = (tx / n) * 360 - 180;
-    const latRad = Math.atan(Math.sinh(Math.PI * (1 - (2 * ty) / n)));
-    return { lat: latRad * RAD2DEG, lon };
   }
 
   /** Real-world width in meters of a single 256px Web Mercator tile at given latitude & zoom. */

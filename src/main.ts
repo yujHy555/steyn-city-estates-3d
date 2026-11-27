@@ -6,7 +6,8 @@ import {
   Vector3,
 } from '@babylonjs/core';
 import { GeoProjection, STEYN_CITY_ORIGIN } from './geo/GeoProjection';
-import { SatelliteTileSystem, MapLayerMode } from './map/SatelliteTileSystem';
+import { MapLayerMode } from './map/SatelliteTileSystem';
+import { MapNGTerrainSystem } from './map/MapNGTerrainSystem';
 import { OsmContextLoader } from './map/OsmContextLoader';
 import { searchAddressOrPlot, CURATED_PLOTS } from './map/Geocoder';
 import { SunStudySystem } from './lighting/SunStudySystem';
@@ -22,7 +23,7 @@ class SteynCityApp {
   private engine: Engine;
   private scene: Scene;
   private projection: GeoProjection;
-  private satellite: SatelliteTileSystem;
+  private mapngTerrain: MapNGTerrainSystem;
   private osmContext: OsmContextLoader;
   private sunStudy: SunStudySystem;
   private plotManager: PlotManager;
@@ -40,14 +41,18 @@ class SteynCityApp {
     this.projection = new GeoProjection(STEYN_CITY_ORIGIN);
     this.sunStudy = new SunStudySystem(this.scene);
     this.cameraCtrl = new WalkthroughController(this.scene, canvas);
-    this.satellite = new SatelliteTileSystem(this.scene, this.projection);
+    this.mapngTerrain = new MapNGTerrainSystem(this.scene);
     this.osmContext = new OsmContextLoader(this.scene, this.projection, this.sunStudy.shadowGen);
     this.plotManager = new PlotManager(this.scene);
     this.houseBuilder = new BlueprintHouseBuilder(this.scene, this.sunStudy.shadowGen);
 
+    const elevSampler = (x: number, z: number) => this.mapngTerrain.getElevationAt(x, z);
+    this.plotManager.setElevationSampler(elevSampler);
+    this.osmContext.setElevationSampler(elevSampler);
+
     this.bindPointerInteractions();
     this.bindUI();
-    this.bootInitialScene();
+    void this.bootInitialScene();
 
     this.engine.runRenderLoop(() => {
       this.scene.render();
@@ -64,16 +69,21 @@ class SteynCityApp {
   }
 
   private async bootInitialScene(): Promise<void> {
+    // 1. Load the real MapNG 4096m x 4096m 3D heightmap + 4K satellite orthophoto first
+    await this.mapngTerrain.load((s) => this.setStatus(s));
+
+    // 2. Snap curated Steyn City plots & Blue Build Box to exact real elevation
+    this.plotManager.refreshElevations();
     this.selectPlotAndSyncUI('plot-412');
 
-    // Place initial Horizon Estate on Plot 412 immediately so CEO sees the hero showcase on load
+    // 3. Place initial Horizon Estate on Plot 412 right on the real Steyn City topography
     const box = this.plotManager.getBlueBoxState();
     this.houseBuilder.buildBlueprint('horizon', box.position, box.rotationRad, false);
     this.cameraCtrl.setFocusTarget(box.position, box.rotationRad);
+    this.cameraCtrl.setMode('orbit');
 
-    // Stream real satellite imagery + real-world OSM buildings/roads around Steyn City
-    await this.satellite.loadAt(STEYN_CITY_ORIGIN, (s) => this.setStatus(s));
-    void this.osmContext.loadContextAround(STEYN_CITY_ORIGIN, 340, 34, (s) => this.setStatus(s));
+    // 4. Stream real-world OSM buildings & roads snapped to the MapNG 3D elevation
+    void this.osmContext.loadContextAround(STEYN_CITY_ORIGIN, 420, 36, (s) => this.setStatus(s));
   }
 
   private selectPlotAndSyncUI(plotId: string): void {
@@ -86,8 +96,11 @@ class SteynCityApp {
     const statusEl = document.getElementById('plotStatus');
     const dockTitleEl = document.getElementById('dockTitle');
 
+    const asl = this.mapngTerrain.getAslElevationAt(plot.localX, plot.localZ);
     if (titleEl) titleEl.textContent = plot.title;
-    if (metaEl) metaEl.textContent = `Vacant Stand | ${plot.areaSqm.toLocaleString()} m² | ${plot.slope}`;
+    if (metaEl) {
+      metaEl.textContent = `Vacant Stand | ${plot.areaSqm.toLocaleString()} m² | ${asl.toFixed(0)} m ASL`;
+    }
     if (priceEl) priceEl.textContent = plot.priceZar;
     if (statusEl) {
       statusEl.textContent =
@@ -113,7 +126,10 @@ class SteynCityApp {
     const el = document.getElementById('blueBoxMetrics');
     if (el) {
       const area = Math.round(box.widthM * box.depthM);
-      el.textContent = `${box.widthM.toFixed(1)} m × ${box.depthM.toFixed(1)} m • ${area} m² Footprint`;
+      const asl = this.mapngTerrain.getAslElevationAt(box.position.x, box.position.z);
+      el.textContent = `${box.widthM.toFixed(1)} m × ${box.depthM.toFixed(1)} m • ${area} m² • ${asl.toFixed(
+        0
+      )} m ASL`;
     }
   }
 
@@ -126,7 +142,7 @@ class SteynCityApp {
     document.getElementById('blueBoxHint')?.classList.toggle('hidden', !this.placeBlueBoxMode);
 
     if (this.placeBlueBoxMode) {
-      this.setStatus('Blue Build Box Mode Active — Click any vacant plot on the satellite map');
+      this.setStatus('Blue Build Box Mode Active — Click any vacant plot on the MapNG 3D terrain');
     }
   }
 
@@ -156,7 +172,9 @@ class SteynCityApp {
         if (pctEl) pctEl.textContent = `${pct}%`;
         if (barEl) barEl.style.width = `${pct}%`;
         if (done) {
-          this.setStatus(`${spec.name} constructed (${spec.areaSqm.toLocaleString()} m²) — Ready for 3D Interior Tour`);
+          this.setStatus(
+            `${spec.name} constructed (${spec.areaSqm.toLocaleString()} m²) — Ready for 3D Interior Tour`
+          );
           setTimeout(() => progressWrap?.classList.add('hidden'), 1800);
         }
       }
@@ -173,14 +191,18 @@ class SteynCityApp {
       const pick = this.scene.pick(this.scene.pointerX, this.scene.pointerY);
       if (!pick || !pick.hit || !pick.pickedPoint) return;
 
-      // 1. If Blue Build Box placement mode is active, drop the Blue Box right where user clicks!
+      // 1. If Blue Build Box placement mode is active, drop the Blue Box right onto the 3D terrain!
       if (this.placeBlueBoxMode) {
-        this.plotManager.moveBlueBoxTo(new Vector3(pick.pickedPoint.x, 0, pick.pickedPoint.z));
+        this.plotManager.moveBlueBoxTo(pick.pickedPoint);
         this.updateBlueBoxReadout();
-        this.cameraCtrl.setFocusTarget(pick.pickedPoint, this.plotManager.getBlueBoxState().rotationRad);
-        const coords = this.projection.metersToLatLon(pick.pickedPoint.x, pick.pickedPoint.z);
+        const box = this.plotManager.getBlueBoxState();
+        this.cameraCtrl.setFocusTarget(box.position, box.rotationRad);
+        const coords = this.projection.metersToLatLon(box.position.x, box.position.z);
+        const asl = this.mapngTerrain.getAslElevationAt(box.position.x, box.position.z);
         this.setStatus(
-          `Blue Build Zone placed at ${coords.lat.toFixed(5)}° S, ${coords.lon.toFixed(5)}° E — Ready to Animate Blueprint Build`
+          `Blue Build Zone placed at ${coords.lat.toFixed(5)}°, ${coords.lon.toFixed(
+            5
+          )}° (${asl.toFixed(1)} m ASL) — Click Animate Blueprint Build`
         );
         return;
       }
@@ -195,7 +217,6 @@ class SteynCityApp {
   }
 
   private bindUI(): void {
-    // Search bar (Steyn City plots + live street addresses via Nominatim)
     const searchInput = document.getElementById('addressSearchInput') as HTMLInputElement;
     const searchResults = document.getElementById('searchResults') as HTMLDivElement;
     const searchGoBtn = document.getElementById('searchGoBtn') as HTMLButtonElement;
@@ -212,29 +233,36 @@ class SteynCityApp {
 
       if (results.length === 0) {
         searchResults.innerHTML =
-          '<div class="search-result-item"><div class="search-result-title">No matching addresses found</div><div class="search-result-sub">Try "Plot 412", "Steyn City", or a Johannesburg street address</div></div>';
+          '<div class="search-result-item"><div class="search-result-title">No matching addresses found</div><div class="search-result-sub">Try "Plot 412", "Steyn City", "Cedar Road", or "William Nicol"</div></div>';
       } else {
         for (const r of results) {
           const item = document.createElement('div');
           item.className = 'search-result-item';
           item.innerHTML = `<div class="search-result-title">${r.label}</div><div class="search-result-sub">${r.subtitle}</div>`;
-          item.onclick = async () => {
+          item.onclick = () => {
             searchResults.classList.add('hidden');
             searchInput.value = r.label;
             if (r.plotId) {
               this.selectPlotAndSyncUI(r.plotId);
               this.cameraCtrl.setMode('orbit');
-            } else {
-              // Fly map to any searched real-world street address!
-              this.projection.setOrigin({ lat: r.lat, lon: r.lon });
-              this.plotManager.moveBlueBoxTo(new Vector3(0, 0, 0));
-              this.cameraCtrl.setFocusTarget(new Vector3(0, 0, 0), 0);
+            } else if (this.mapngTerrain.isPointInBounds(r.lat, r.lon)) {
+              // Fly directly to the exact metric coordinate on the 4km x 4km MapNG 3D Terrain!
+              const m = this.projection.latLonToMeters(r.lat, r.lon);
+              const elev = this.mapngTerrain.getElevationAt(m.x, m.z);
+              const target = new Vector3(m.x, elev, m.z);
+              this.plotManager.moveBlueBoxTo(target);
+              this.updateBlueBoxReadout();
+              this.cameraCtrl.setFocusTarget(target, 0);
               this.cameraCtrl.setMode('orbit');
-              await this.satellite.loadAt({ lat: r.lat, lon: r.lon }, (s) => this.setStatus(s));
-              void this.osmContext.loadContextAround({ lat: r.lat, lon: r.lon }, 320, 30, (s) =>
-                this.setStatus(s)
-              );
               this.toggleBlueBoxMode(true);
+              const asl = this.mapngTerrain.getAslElevationAt(m.x, m.z);
+              this.setStatus(
+                `Navigated to ${r.label} on MapNG 3D Terrain (${asl.toFixed(1)} m ASL) — Click vacant plot to place Blue Box`
+              );
+            } else {
+              this.setStatus(
+                `${r.label} is outside the 4 km × 4 km MapNG Ward 96 export bounds — try a Steyn City or Fourways address`
+              );
             }
           };
           searchResults.appendChild(item);
@@ -254,7 +282,7 @@ class SteynCityApp {
         document.querySelectorAll('.layer-tab').forEach((b) => b.classList.remove('active'));
         btn.classList.add('active');
         const layer = btn.dataset.layer as MapLayerMode;
-        this.satellite.setLayerMode(layer);
+        this.mapngTerrain.setLayerMode(layer);
         this.plotManager.setPlotsVisible(layer === 'cadastral' || layer === 'openplots' || layer === 'satellite');
         this.osmContext.setVisible(layer === 'mesh3d' || layer === 'satellite');
       });
@@ -380,7 +408,7 @@ class SteynCityApp {
     });
 
     const labels: Record<WalkthroughMode, string> = {
-      orbit: 'Masterplan Orbit View • Drag to rotate, Scroll to zoom',
+      orbit: 'Masterplan Orbit View • Drag to rotate, Scroll to zoom across 4 km × 4 km MapNG Estate',
       drone: 'Drone Flyover Active • Cinematic 360° Estate Orbit',
       pedestrian: 'Pedestrian Eye-Level (1.72 m) • Use WASD + Mouse Drag to explore',
       interior: 'AAA Interior Virtual Tour Active • Gliding through Lounge, Kitchen & Pool Terrace',
