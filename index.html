@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Steyn City | Estates — 3D Interactive Masterplan & Blueprint Builder</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="renderCanvas"></canvas>
+
+    <!-- TOP LUXURY HEADER -->
+    <header class="top-bar glass">
+      <div class="brand">
+        <div class="brand-crest" aria-hidden="true">SC</div>
+        <div class="brand-text">
+          <span class="brand-primary">STEYN CITY</span>
+          <span class="brand-sep">|</span>
+          <span class="brand-sub">ESTATES</span>
+        </div>
+      </div>
+
+      <div class="search-wrap">
+        <div class="search-box">
+          <span class="search-icon">⌕</span>
+          <input
+            id="addressSearchInput"
+            type="text"
+            placeholder="Explore Open Plots or Type Street Address • Steyn City, Johannesburg"
+            autocomplete="off"
+          />
+          <button id="searchGoBtn" class="search-go" title="Go to address">Go</button>
+        </div>
+        <div id="searchResults" class="search-results hidden"></div>
+      </div>
+
+      <div class="top-pills">
+        <button id="pillWalkthrough" class="top-pill active">
+          <span class="dot-green"></span> 3D WALKTHROUGH MODE
+        </button>
+        <button id="pillBlueBox" class="top-pill">
+          <span class="dot-blue"></span> PLACE BLUE BUILD BOX
+        </button>
+        <button id="pillSunStudy" class="top-pill">☀ SUN &amp; SHADOW STUDY</button>
+      </div>
+    </header>
+
+    <!-- LAYER TABS BELOW SEARCH -->
+    <div class="layer-tabs glass">
+      <button class="layer-tab active" data-layer="satellite">Satellite</button>
+      <button class="layer-tab" data-layer="mesh3d">3D Mesh</button>
+      <button class="layer-tab" data-layer="cadastral">Cadastral</button>
+      <button class="layer-tab" data-layer="openplots">Open Plots</button>
+    </div>
+
+    <!-- LIVE STATUS / METRIC TELEMETRY BANNER -->
+    <div id="statusBanner" class="status-banner glass">
+      Initializing Steyn City 1:1 Metric Masterplan...
+    </div>
+
+    <!-- LEFT FLOATING PLOT & BLUEPRINT PANEL -->
+    <aside class="panel-left glass">
+      <div class="plot-header">
+        <h2 id="plotTitle">PLOT 412 • THE RESERVE</h2>
+        <p id="plotMeta" class="muted">Vacant Stand | 1,850 m² | Gentle North-Facing Slope</p>
+        <div id="plotPrice" class="plot-price">ZAR 6,850,000</div>
+        <div id="plotStatus" class="plot-status">● Available for 3D Modeling</div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- BLUE BUILD BOX CONTROLS -->
+      <div class="section-block">
+        <div class="section-label">BLUE BUILD ZONE (1:1 METRIC)</div>
+        <div class="bluebox-readout">
+          <span id="blueBoxMetrics">28.0 m × 22.0 m • 616 m² Footprint</span>
+        </div>
+        <div class="btn-row">
+          <button id="btnPlaceBlueBox" class="btn-blue">
+            ▣ Place Blue Box on Map
+          </button>
+          <button id="btnRotateBox" class="btn-secondary" title="Rotate 15°">↻ 15°</button>
+        </div>
+        <p id="blueBoxHint" class="micro-hint hidden">
+          Click any vacant plot on the satellite map to drop your Blue Build Zone.
+        </p>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- 3D PROPERTY SIMULATION -->
+      <div class="section-block">
+        <label class="section-label" for="blueprintSelect">3D PROPERTY SIMULATION</label>
+        <select id="blueprintSelect" class="luxury-select">
+          <option value="horizon">The Horizon Estate (5 Bed, 5.5 Bath)</option>
+          <option value="pavilion">The Pavilion Villa (4 Bed, 4.5 Bath)</option>
+          <option value="courtyard">The Courtyard Residence (4 Bed, Single Level)</option>
+          <option value="ridge">The Ridge Mansion (6 Bed, Multi-Level)</option>
+        </select>
+
+        <!-- CONSTRUCTION PROGRESS -->
+        <div id="buildProgressWrap" class="build-progress hidden">
+          <div class="build-progress-head">
+            <span id="buildStageLabel">Blueprint Laser Survey</span>
+            <span id="buildPctLabel">0%</span>
+          </div>
+          <div class="build-bar-bg">
+            <div id="buildBarFill" class="build-bar-fill"></div>
+          </div>
+        </div>
+
+        <button id="btnBuildBlueprint" class="btn-gold">
+          ✦ ANIMATE BLUEPRINT BUILD
+        </button>
+        <button id="btnStartWalkthrough" class="btn-secondary full">
+          ▶ START 3D INTERIOR WALKTHROUGH
+        </button>
+        <button id="btnOrbitReset" class="btn-ghost full">
+          ⌖ RETURN TO MASTERPLAN ORBIT
+        </button>
+      </div>
+    </aside>
+
+    <!-- RIGHT FLOATING 3D VISUALISATION TOOLS PANEL -->
+    <aside class="panel-right glass">
+      <div class="panel-title-row">
+        <span class="section-label">3D VISUALISATION TOOLS</span>
+      </div>
+
+      <div class="toggle-row">
+        <span>3D Render Model</span>
+        <label class="switch">
+          <input id="toggle3dModel" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="toggle-row">
+        <span>Real-World OSM Context</span>
+        <label class="switch">
+          <input id="toggleOsmContext" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section-block">
+        <div class="section-label">☀ SUN STUDY SLIDER (JOHANNESBURG)</div>
+        <input
+          id="sunSlider"
+          type="range"
+          min="6.5"
+          max="18.0"
+          step="0.25"
+          value="14.5"
+          class="gold-range"
+        />
+        <div id="sunTimeLabel" class="muted small">14:30 SAST • Autumn Equinox</div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section-block">
+        <div class="section-label">WALKTHROUGH MODE</div>
+        <div class="mode-grid">
+          <button class="mode-btn" data-cam="drone">Drone Flyover</button>
+          <button class="mode-btn" data-cam="pedestrian">Pedestrian Eye-Level</button>
+          <button class="mode-btn" data-cam="interior">Interior Virtual Tour</button>
+          <button class="mode-btn" data-cam="golf">View from Golf Course</button>
+        </div>
+        <p id="walkHint" class="micro-hint">
+          Orbit: Drag • Zoom: Scroll • Pedestrian: WASD + Drag
+        </p>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="section-block">
+        <label class="section-label" for="finishPresetSelect">MATERIALS &amp; FINISH PRESET</label>
+        <select id="finishPresetSelect" class="luxury-select">
+          <option value="sandstone">Contemporary Glass &amp; Sandstone</option>
+          <option value="timber">Warm Timber &amp; Travertine</option>
+          <option value="monolith">Monolith Charcoal &amp; Concrete</option>
+        </select>
+      </div>
+    </aside>
+
+    <!-- BOTTOM ARCHITECTURAL MODEL DOCK -->
+    <section class="bottom-dock glass">
+      <div class="dock-header">
+        <span class="section-label" id="dockTitle">
+          SELECT 3D ARCHITECTURAL MODEL TO PLACE ON PLOT 412
+        </span>
+        <span class="muted small">1:1 Metric Scale • Real-Time Staged Construction</span>
+      </div>
+      <div class="dock-cards">
+        <button class="model-card selected" data-blueprint="horizon">
+          <div class="card-thumb thumb-horizon">
+            <span class="badge-selected">SELECTED</span>
+          </div>
+          <div class="card-info">
+            <div class="card-name">The Horizon Estate</div>
+            <div class="card-sub">1,150 m² • 5 Bed • 2 Levels</div>
+          </div>
+        </button>
+
+        <button class="model-card" data-blueprint="pavilion">
+          <div class="card-thumb thumb-pavilion"></div>
+          <div class="card-info">
+            <div class="card-name">The Pavilion Villa</div>
+            <div class="card-sub">920 m² • 4 Bed • Contemporary</div>
+          </div>
+        </button>
+
+        <button class="model-card" data-blueprint="courtyard">
+          <div class="card-thumb thumb-courtyard"></div>
+          <div class="card-info">
+            <div class="card-name">The Courtyard Residence</div>
+            <div class="card-sub">840 m² • 4 Bed • Single Level</div>
+          </div>
+        </button>
+
+        <button class="model-card" data-blueprint="ridge">
+          <div class="card-thumb thumb-ridge"></div>
+          <div class="card-info">
+            <div class="card-name">The Ridge Mansion</div>
+            <div class="card-sub">1,450 m² • 6 Bed • Multi-Level</div>
+          </div>
+        </button>
+
+        <label class="model-card upload-card" for="glbUploadInput">
+          <div class="upload-plus">+</div>
+          <div class="card-info center">
+            <div class="card-name">Upload Custom BIM / .GLB</div>
+            <div class="card-sub">Blender 1:1 Metric Export</div>
+          </div>
+          <input id="glbUploadInput" type="file" accept=".glb,.gltf" class="hidden" />
+        </label>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
